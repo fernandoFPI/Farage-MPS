@@ -14,6 +14,8 @@ async function getCitySubmissionCounts(cycleId) {
        AND mr.billing_cycle_id = bc.id
      WHERE bc.id = $1
        AND (cp.assigned_until IS NULL OR cp.assigned_until >= bc.period_start)
+       -- A deactivated printer is not expected to submit; keep it only if it already has a reading this cycle
+       AND (p.is_active IS NOT FALSE OR mr.id IS NOT NULL)
      GROUP BY p.city
      ORDER BY p.city`,
     [cycleId],
@@ -53,7 +55,9 @@ export async function syncCityStatus(cycleId) {
 }
 
 export async function canConfirmCycle(cycleId) {
-  const cities = await repo.findByCycleId(cycleId);
+  // Recalculate first: the stored statuses only refresh when a reading is saved, so they go stale
+  // when printers are deactivated or reassigned. Cities with no expected printers drop out.
+  const cities = await syncCityStatus(cycleId);
   if (cities.length === 0) return { canConfirm: true, reason: null };
 
   const notReady = cities.filter(c => c.status !== 'complete' && c.status !== 'confirmed');
