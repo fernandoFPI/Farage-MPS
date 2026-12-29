@@ -383,6 +383,8 @@
       "pass": "Pass",
       "passTitle": "Pass this draft?",
       "passNote": "This submits the ticket for {{serial}} ({{cycle}}) with exactly what {{name}} entered, as if they had submitted it. The normal checks still apply (photos, location, consumables, stock). Your name is recorded in the cycle activity log.",
+      "passAnyway": "Pass anyway",
+      "passAnywayNote": "Pass anyway submits it with the lower counter. The reading is flagged and your override is recorded in the cycle activity log. Next month's usage will be measured from this lower value, so check the counter photo first.",
       "passBlockedStock": "Stock for this location isn't in yet",
       "passBlockedRefused": "Refused — the engineer must fix and save it again first",
       "passed": "Ticket for {{serial}} submitted",
@@ -713,6 +715,7 @@
       "cycle_unconfirmed": "Cycle unconfirmed",
       "stock_added": "Stock entry added by reviewer — {{where}}. Reason: {{reason}}",
       "ticket_passed": "Draft ticket for {{serial}} passed and submitted on behalf of {{name}}",
+      "ticket_passed_override": "Draft ticket for {{serial}} passed on behalf of {{name}} with the counter check bypassed. {{detail}}",
       "ticket_refused": "Draft ticket for {{serial}} refused (engineer: {{name}}). Reason: {{reason}}"
     },
     "stockAdd": "Add stock entry",

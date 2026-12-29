@@ -82,7 +82,11 @@ app.use((req, res, next) => {
 // Global error handler — must be last
 app.use((err, req, res, next) => {
   console.error(err);
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  // clientCode: an opt-in machine-readable code the UI may act on (never a raw driver error code)
+  res.status(err.status || 500).json({
+    error: err.message || 'Internal server error',
+    ...(err.clientCode ? { code: err.clientCode } : {}),
+  });
 });
 
 export default app;

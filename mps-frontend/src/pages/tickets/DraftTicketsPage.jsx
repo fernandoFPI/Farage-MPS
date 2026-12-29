@@ -213,6 +213,8 @@ export default function DraftTicketsPage() {
   const [refusing, setRefusing] = useState(null)
   const [passing, setPassing] = useState(null)
   const [passError, setPassError] = useState('')
+  // Set when the normal pass was rejected only because a counter is lower than the previous reading
+  const [canOverride, setCanOverride] = useState(false)
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -232,11 +234,17 @@ export default function DraftTicketsPage() {
   async function confirmPass() {
     setPassError('')
     try {
-      await passMutation.mutateAsync({ cycleId: passing.billingCycleId, printerId: passing.printerId })
+      await passMutation.mutateAsync({
+        cycleId: passing.billingCycleId,
+        printerId: passing.printerId,
+        overrideCounters: canOverride,
+      })
       showToast({ title: t('tickets.review.passed', { serial: passing.serialNumber }), variant: 'success' })
       setPassing(null)
+      setCanOverride(false)
     } catch (err) {
       setPassError(errMsg(err))
+      setCanOverride(err?.response?.data?.code === 'COUNTER_LOWER')
     }
   }
 
@@ -319,7 +327,7 @@ export default function DraftTicketsPage() {
                       <Eye className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => { setPassError(''); setPassing(d) }}
+                      onClick={() => { setPassError(''); setCanOverride(false); setPassing(d) }}
                       disabled={d.state !== 'ready'}
                       title={d.state === 'ready' ? t('tickets.review.pass') : d.state === 'refused' ? t('tickets.review.passBlockedRefused') : t('tickets.review.passBlockedStock')}
                       className="rounded-lg border border-green-200 p-1.5 text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-900/20"
@@ -342,13 +350,15 @@ export default function DraftTicketsPage() {
       {passing && (
         <ConfirmDialog
           open
-          onClose={() => setPassing(null)}
+          onClose={() => { setPassing(null); setCanOverride(false) }}
           onConfirm={confirmPass}
           loading={passMutation.isPending}
           title={t('tickets.review.passTitle')}
-          description={`${t('tickets.review.passNote', { serial: passing.serialNumber, name: passing.savedByName, cycle: passing.cycleName })}${passError ? `\n\n⚠ ${passError}` : ''}`}
-          confirmLabel={t('tickets.review.pass')}
-          confirmClassName="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          description={`${t('tickets.review.passNote', { serial: passing.serialNumber, name: passing.savedByName, cycle: passing.cycleName })}${passError ? `\n\n⚠ ${passError}` : ''}${canOverride ? `\n\n${t('tickets.review.passAnywayNote')}` : ''}`}
+          confirmLabel={canOverride ? t('tickets.review.passAnyway') : t('tickets.review.pass')}
+          confirmClassName={canOverride
+            ? 'rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50'
+            : 'rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50'}
         />
       )}
     </div>

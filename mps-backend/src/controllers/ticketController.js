@@ -39,7 +39,8 @@ export async function listDraftsForReview(req, res, next) {
 
 export async function passDraft(req, res, next) {
   try {
-    res.status(201).json(await service.passDraft(req.params.billingCycleId, req.params.printerId, req.user));
+    const overrideCounters = req.body?.overrideCounters === true;
+    res.status(201).json(await service.passDraft(req.params.billingCycleId, req.params.printerId, req.user, { overrideCounters }));
   } catch (err) {
     if (err.status === 423) {
       return res.status(423).json({ error: err.message, ...err.lockInfo });

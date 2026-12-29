@@ -113,7 +113,9 @@ const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic
 const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB base64-decoded
 const MAX_PHOTOS = 5;
 
-export async function createReading(body, userId) {
+// opts.allowLowerCounters: only the admin "pass draft" path sets this. A counter lower than the previous
+// reading is then accepted, but the reading is flagged and the reason says so.
+export async function createReading(body, userId, opts = {}) {
   const { printerId, billingCycleId, source, a4Bw, a3Bw, a4Color, a3Color } = body;
   const readAt = body.readAt ?? new Date().toISOString();
 
@@ -218,6 +220,7 @@ export async function createReading(body, userId) {
   // 7b. Guard: counter values must not be lower than the previous reading.
   // Counters are odometer-style — they only go up. A lower value means a
   // mis-keyed entry. Skip for baseline cycles (they establish the starting point).
+  let counterOverrideNote = null;
   if (prevReading && !cycle.isBaseline) {
     const violations = [];
     if (a4Bw < prevReading.a4Bw)
@@ -228,11 +231,14 @@ export async function createReading(body, userId) {
       violations.push(`A4 Color (entered: ${a4ColorFinal.toLocaleString()}, previous: ${prevReading.a4Color.toLocaleString()})`);
     if (!isBwOnly && a3ColorFinal < prevReading.a3Color)
       violations.push(`A3 Color (entered: ${a3ColorFinal.toLocaleString()}, previous: ${prevReading.a3Color.toLocaleString()})`);
-    if (violations.length > 0) {
+    if (violations.length > 0 && opts.allowLowerCounters) {
+      counterOverrideNote = `Counter lower than the previous reading, accepted by an admin — ${violations.join('; ')}`;
+    } else if (violations.length > 0) {
       const err = new Error(
         `Reading rejected: counter values cannot be lower than the previous reading — ${violations.join('; ')}`,
       );
       err.status = 400;
+      err.clientCode = 'COUNTER_LOWER';
       throw err;
     }
   }
@@ -268,6 +274,9 @@ export async function createReading(body, userId) {
   const recentReadings     = await readingRepo.getRecentReadings(printerId, cycle.periodStart, 3);
   const historicalExcesses = recentReadings.map(r => ({ excessBw: r.excessBw, excessColor: r.excessColor }));
   const validation         = validateUsage(currentExcess, historicalExcesses);
+  // An accepted lower counter is always flagged so it stays visible in the cycle.
+  const isFlagged  = !validation.valid || !!counterOverrideNote;
+  const flagReason = [validation.valid ? null : validation.reason, counterOverrideNote].filter(Boolean).join(' | ') || null;
 
   // 11. Insert with stored excess
   const lockAcquiredAt = body.lockAcquiredAt ?? null;
@@ -292,8 +301,8 @@ export async function createReading(body, userId) {
     photos,
     lockAcquiredAt,
     submissionDurationSeconds,
-    flagged:    !validation.valid,
-    flagReason: validation.valid ? null : validation.reason,
+    flagged:    isFlagged,
+    flagReason,
   });
 
   // 12. Auto-release the lock for this printer after successful submission
@@ -306,8 +315,8 @@ export async function createReading(body, userId) {
   return {
     ...reading,
     ...billable,
-    flagged:    !validation.valid,
-    flagReason: validation.valid ? null : validation.reason,
+    flagged:    isFlagged,
+    flagReason,
   };
 }
 

@@ -157,7 +157,9 @@ export async function listDraftsForReview() {
 // Submits an engineer's draft on their behalf. It goes through submitTicket, so every normal rule applies
 // (photos, GPS, consumables, stock for the location, previous-reading check, cycle open/unlocked). The reading
 // stays attributed to the engineer; the admin who passed it is recorded in the cycle activity log.
-export async function passDraft(billingCycleId, printerId, admin) {
+// opts.overrideCounters: the admin chose "Pass anyway" after the normal pass was rejected because a counter is
+// lower than the previous reading. Only that one check is bypassed; the reading is flagged and the override logged.
+export async function passDraft(billingCycleId, printerId, admin, opts = {}) {
   const draft = await draftRepo.findOne(billingCycleId, printerId);
   if (!draft) throw httpError(404, 'Draft not found');
   if (draft.refusedAt) {
@@ -208,10 +210,14 @@ export async function passDraft(billingCycleId, printerId, admin) {
     coordinates: p.coords ?? undefined,
     saveCoordinates: p.saveLocation !== false,
     readAt: p.readAt ?? undefined,
-  }, owner);
+  }, owner, { allowLowerCounters: opts.overrideCounters === true });
 
+  const counterOverride = opts.overrideCounters === true && /accepted by an admin/.test(result.flagReason ?? '')
+    ? result.flagReason
+    : null;
   await eventRepo.add(billingCycleId, 'ticket_passed', admin.id, {
     printerId, serialNumber: printer.serialNumber, savedByUserId: draft.savedByUserId, savedByName: draft.savedByName,
+    ...(counterOverride ? { counterOverride } : {}),
   }).catch(() => {});
   return result;
 }
@@ -247,7 +253,8 @@ function validateConsumables(consumables, isBwOnly) {
   return clean;
 }
 
-export async function submitTicket(body, user) {
+// opts is set by server code only (never from the request body): opts.allowLowerCounters is used by the admin pass.
+export async function submitTicket(body, user, opts = {}) {
   const { printerId, billingCycleId, photos, storage, coordinates } = body ?? {};
   if (!printerId || !billingCycleId) throw httpError(400, 'printerId and billingCycleId are required');
 
@@ -312,7 +319,7 @@ export async function submitTicket(body, user) {
     photos,
     readAt: body.readAt,
     lockAcquiredAt: body.lockAcquiredAt,
-  }, user.id);
+  }, user.id, { allowLowerCounters: opts.allowLowerCounters === true });
 
   try {
     await createConsumableReading({

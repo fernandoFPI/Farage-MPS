@@ -56,8 +56,8 @@ export function useAdminDrafts() {
 export function usePassDraft() {
   const invalidate = useInvalidateTicketData()
   return useMutation({
-    mutationFn: ({ cycleId, printerId }) =>
-      client.post(`/api/tickets/drafts/${cycleId}/${printerId}/pass`).then(r => r.data),
+    mutationFn: ({ cycleId, printerId, overrideCounters = false }) =>
+      client.post(`/api/tickets/drafts/${cycleId}/${printerId}/pass`, { overrideCounters }).then(r => r.data),
     onSuccess: invalidate,
   })
 }

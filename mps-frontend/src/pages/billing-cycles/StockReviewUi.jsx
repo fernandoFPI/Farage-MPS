@@ -442,7 +442,9 @@ function eventText(t, e) {
     case 'stock_confirmation_reset': return t('billingCycles.activity.stock_confirmation_reset', { reason: d.reason ?? '' })
     case 'cycle_confirmed': return d.userNotRecorded ? t('billingCycles.activity.cycle_confirmed_legacy') : t('billingCycles.activity.cycle_confirmed')
     case 'cycle_unconfirmed': return t('billingCycles.activity.cycle_unconfirmed')
-    case 'ticket_passed': return t('billingCycles.activity.ticket_passed', { serial: d.serialNumber ?? '', name: d.savedByName ?? '' })
+    case 'ticket_passed': return d.counterOverride
+      ? t('billingCycles.activity.ticket_passed_override', { serial: d.serialNumber ?? '', name: d.savedByName ?? '', detail: d.counterOverride })
+      : t('billingCycles.activity.ticket_passed', { serial: d.serialNumber ?? '', name: d.savedByName ?? '' })
     case 'ticket_refused': return t('billingCycles.activity.ticket_refused', { serial: d.serialNumber ?? '', name: d.savedByName ?? '', reason: d.reason ?? '' })
     default: return e.type
   }
