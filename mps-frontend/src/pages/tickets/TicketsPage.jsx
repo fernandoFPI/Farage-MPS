@@ -1320,6 +1320,11 @@ export default function TicketsPage() {
                                   ⏸ {t('tickets.waitingForStock')}: {status.draft.stockReason}
                                 </p>
                               )}
+                              {(status.type === 'draft_mine' || status.type === 'draft_other') && status.draft.refusedReason && (
+                                <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-0.5">
+                                  ⛔ {t('tickets.refusedBy', { name: status.draft.refusedByName ?? '' })}: {status.draft.refusedReason}
+                                </p>
+                              )}
                               {submittedReading && (
                                 <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-1.5">
                                   {submittedReading.submittedByName && <span>{submittedReading.submittedByName}</span>}

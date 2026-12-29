@@ -442,6 +442,8 @@ function eventText(t, e) {
     case 'stock_confirmation_reset': return t('billingCycles.activity.stock_confirmation_reset', { reason: d.reason ?? '' })
     case 'cycle_confirmed': return d.userNotRecorded ? t('billingCycles.activity.cycle_confirmed_legacy') : t('billingCycles.activity.cycle_confirmed')
     case 'cycle_unconfirmed': return t('billingCycles.activity.cycle_unconfirmed')
+    case 'ticket_passed': return t('billingCycles.activity.ticket_passed', { serial: d.serialNumber ?? '', name: d.savedByName ?? '' })
+    case 'ticket_refused': return t('billingCycles.activity.ticket_refused', { serial: d.serialNumber ?? '', name: d.savedByName ?? '', reason: d.reason ?? '' })
     default: return e.type
   }
 }
@@ -450,6 +452,7 @@ const DOT = {
   stock_submitted: 'bg-blue-500', stock_adjusted: 'bg-amber-500', stock_anomaly_acknowledged: 'bg-red-400',
   stock_confirmed: 'bg-green-500', stock_confirmation_reset: 'bg-gray-400',
   cycle_confirmed: 'bg-green-600', cycle_unconfirmed: 'bg-gray-500',
+  ticket_passed: 'bg-green-500', ticket_refused: 'bg-red-500',
 }
 
 export function CycleActivityLog({ cycleId }) {

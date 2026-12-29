@@ -43,6 +43,35 @@ export function useSaveTicketDraft() {
   })
 }
 
+// Admin: every draft on an open cycle (never includes photos)
+export function useAdminDrafts() {
+  return useQuery({
+    queryKey: ['tickets', 'admin-drafts'],
+    queryFn: () => client.get('/api/tickets/admin/drafts').then(r => r.data),
+    refetchInterval: 60000,
+  })
+}
+
+// Submits the draft on the engineer's behalf
+export function usePassDraft() {
+  const invalidate = useInvalidateTicketData()
+  return useMutation({
+    mutationFn: ({ cycleId, printerId }) =>
+      client.post(`/api/tickets/drafts/${cycleId}/${printerId}/pass`).then(r => r.data),
+    onSuccess: invalidate,
+  })
+}
+
+// Sends the draft back to the engineer with a reason
+export function useRefuseDraft() {
+  const invalidate = useInvalidateTicketData()
+  return useMutation({
+    mutationFn: ({ cycleId, printerId, reason }) =>
+      client.post(`/api/tickets/drafts/${cycleId}/${printerId}/refuse`, { reason }).then(r => r.data),
+    onSuccess: invalidate,
+  })
+}
+
 export function useDeleteTicketDraft() {
   const invalidate = useInvalidateTicketData()
   return useMutation({

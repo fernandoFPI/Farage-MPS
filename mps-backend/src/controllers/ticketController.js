@@ -31,6 +31,29 @@ export async function getDraft(req, res, next) {
   } catch (err) { next(err); }
 }
 
+export async function listDraftsForReview(req, res, next) {
+  try {
+    res.json(await service.listDraftsForReview());
+  } catch (err) { next(err); }
+}
+
+export async function passDraft(req, res, next) {
+  try {
+    res.status(201).json(await service.passDraft(req.params.billingCycleId, req.params.printerId, req.user));
+  } catch (err) {
+    if (err.status === 423) {
+      return res.status(423).json({ error: err.message, ...err.lockInfo });
+    }
+    next(err);
+  }
+}
+
+export async function refuseDraft(req, res, next) {
+  try {
+    res.json(await service.refuseDraft(req.params.billingCycleId, req.params.printerId, req.body?.reason, req.user));
+  } catch (err) { next(err); }
+}
+
 export async function deleteDraft(req, res, next) {
   try {
     res.json(await service.deleteDraft(req.params.billingCycleId, req.params.printerId, req.user));

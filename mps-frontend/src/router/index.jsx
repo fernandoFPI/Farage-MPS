@@ -20,6 +20,7 @@ import CycleGroupDetail from '../pages/billing-cycles/CycleGroupDetail'
 import UsersPage from '../pages/users/UsersPage'
 import ImportLogsPage from '../pages/import-logs/ImportLogsPage'
 import TicketsPage from '../pages/tickets/TicketsPage'
+import DraftTicketsPage from '../pages/tickets/DraftTicketsPage'
 import PerformancePage from '../pages/performance/PerformancePage'
 import EngineerPerformancePage from '../pages/performance/EngineerPerformancePage'
 import NotFound from '../pages/NotFound'
@@ -89,6 +90,7 @@ export default function RouterConfig() {
           <Route path="contract-groups/:id" element={<ContractGroupDetail />} />
           <Route path="map" element={<MapPage />} />
           <Route path="tickets" element={<TicketsPage />} />
+          <Route path="tickets/drafts" element={<DraftTicketsPage />} />
           <Route path="performance" element={<PerformancePage />} />
           <Route path="performance/:id" element={<EngineerPerformancePage />} />
           <Route path="settings" element={<SettingsPage />} />

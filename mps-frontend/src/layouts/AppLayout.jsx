@@ -5,7 +5,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   LayoutDashboard, Users, FileText, Printer,
   Gauge, Upload, Receipt, UserCog, ClipboardList,
-  LogOut, Menu, X, ChevronDown, Sun, Moon, Ticket, BarChart2, Package, Layers, Map, Settings, Activity,
+  LogOut, Menu, X, ChevronDown, Sun, Moon, Ticket, BarChart2, Package, Layers, Map, Settings, Activity, FileClock,
 } from 'lucide-react'
 import i18n from '../i18n'
 import { useAuth } from '../context/AuthContext'
@@ -90,6 +90,9 @@ function SidebarContent({ onClose }) {
             <NavSep />
             {isEngineer && (
               <NavItem to="/tickets" icon={Ticket} label={t('nav.tickets')} onClick={onClose} />
+            )}
+            {user?.role?.name === 'admin' && (
+              <NavItem to="/tickets/drafts" icon={FileClock} label={t('nav.draftTickets')} onClick={onClose} />
             )}
             <NavItem to="/meter-readings" icon={Gauge} label={t('nav.meterReadings')} onClick={onClose} />
             {canManageBilling && (

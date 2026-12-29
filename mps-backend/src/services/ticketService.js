@@ -3,6 +3,7 @@ import * as cycleRepo from '../repositories/billingCycleRepository.js';
 import * as printerRepo from '../repositories/printerRepository.js';
 import * as cpRepo from '../repositories/contractPrinterRepository.js';
 import * as readingRepo from '../repositories/meterReadingRepository.js';
+import * as eventRepo from '../repositories/cycleEventRepository.js';
 import * as printerService from './printerService.js';
 import { createReading } from './meterReadingService.js';
 import { createConsumableReading } from './consumableReadingService.js';
@@ -139,6 +140,96 @@ export async function deleteDraft(billingCycleId, printerId, user) {
   await assertDraftAccess(billingCycleId, printerId, user);
   await draftRepo.deleteByCycleAndPrinter(billingCycleId, printerId);
   return { message: 'Draft discarded' };
+}
+
+// ── Admin review of drafts (pass / refuse) ───────────────────────────────────
+
+// Consumable keys as the Tickets form stores them in a draft → the API's percentage fields.
+const CONSUMABLE_PCT_BY_KEY = {
+  C: 'cPct', M: 'mPct', Y: 'yPct', K: 'kPct',
+  R1: 'r1Pct', R2: 'r2Pct', R3: 'r3Pct', R4: 'r4Pct', wasteToner: 'wasteTonePct',
+};
+
+export async function listDraftsForReview() {
+  return draftRepo.findAllOpen();
+}
+
+// Submits an engineer's draft on their behalf. It goes through submitTicket, so every normal rule applies
+// (photos, GPS, consumables, stock for the location, previous-reading check, cycle open/unlocked). The reading
+// stays attributed to the engineer; the admin who passed it is recorded in the cycle activity log.
+export async function passDraft(billingCycleId, printerId, admin) {
+  const draft = await draftRepo.findOne(billingCycleId, printerId);
+  if (!draft) throw httpError(404, 'Draft not found');
+  if (draft.refusedAt) {
+    throw httpError(409, 'This draft was refused — it can be passed once the engineer fixes it and saves it again');
+  }
+
+  const [cycle, printer] = await Promise.all([loadCycle(billingCycleId), loadPrinter(printerId)]);
+  const p = draft.payload ?? {};
+  const form = p.form ?? {};
+
+  // A draft may be half-filled; a blank counter must never be passed as 0.
+  const counterKeys = printer.isBwOnly ? ['a4Bw', 'a3Bw'] : ['a4Bw', 'a3Bw', 'a4Color', 'a3Color'];
+  if (counterKeys.some(k => form[k] === '' || form[k] == null)) {
+    throw httpError(422, 'The draft is missing meter counters — the engineer has to finish it');
+  }
+
+  const consumables = {};
+  for (const [key, pctKey] of Object.entries(CONSUMABLE_PCT_BY_KEY)) {
+    const v = p.consumables?.[key];
+    if (v !== '' && v != null) consumables[pctKey] = Number(v);
+  }
+
+  // Stock typed into the draft is only used when the location has none yet this cycle
+  // (same rule as the engineer's own form).
+  const customerId = cycle.contract?.customer?.id;
+  const stockLocations = customerId ? await draftRepo.findStockLocationsForCycle(billingCycleId, customerId) : [];
+  let storage;
+  if (!stockLocations.includes(locationOf(printer)) && !p.stock?.unavailable) {
+    const updates = Object.entries(p.stock?.fields ?? {}).map(([model, f]) => ({
+      printerModel: model,
+      ...Object.fromEntries(QTY_KEYS.map(k => [k, Number(f?.[k]) || 0])),
+    }));
+    if (updates.length > 0) storage = { updates };
+  }
+
+  const owner = { id: draft.savedByUserId, role: { name: 'engineer' } };
+  const result = await submitTicket({
+    printerId,
+    billingCycleId,
+    a4Bw: Number(form.a4Bw) || 0,
+    a3Bw: Number(form.a3Bw) || 0,
+    a4Color: printer.isBwOnly ? 0 : (Number(form.a4Color) || 0),
+    a3Color: printer.isBwOnly ? 0 : (Number(form.a3Color) || 0),
+    xls: Number(form.xls) || 0,
+    photos: p.photos ?? [],
+    consumables,
+    storage,
+    coordinates: p.coords ?? undefined,
+    saveCoordinates: p.saveLocation !== false,
+    readAt: p.readAt ?? undefined,
+  }, owner);
+
+  await eventRepo.add(billingCycleId, 'ticket_passed', admin.id, {
+    printerId, serialNumber: printer.serialNumber, savedByUserId: draft.savedByUserId, savedByName: draft.savedByName,
+  }).catch(() => {});
+  return result;
+}
+
+// Sends a draft back to the engineer with a reason. The draft stays; the engineer sees the reason on the
+// printer card, fixes it and saves again (which clears the refusal).
+export async function refuseDraft(billingCycleId, printerId, reason, admin) {
+  const text = String(reason ?? '').trim();
+  if (!text) throw httpError(400, 'A reason is required to refuse a draft');
+  const draft = await draftRepo.findOne(billingCycleId, printerId);
+  if (!draft) throw httpError(404, 'Draft not found');
+  const printer = await loadPrinter(printerId);
+
+  await draftRepo.markRefused(billingCycleId, printerId, admin.id, text);
+  await eventRepo.add(billingCycleId, 'ticket_refused', admin.id, {
+    printerId, serialNumber: printer.serialNumber, savedByUserId: draft.savedByUserId, savedByName: draft.savedByName, reason: text,
+  }).catch(() => {});
+  return { message: 'Draft refused' };
 }
 
 // ── Final submission ──────────────────────────────────────────────────────────
