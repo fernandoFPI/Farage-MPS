@@ -160,7 +160,7 @@ export async function getPreviousReadingByCycle(printerId, currentCycleId, curre
 // Used for quarterly contracts: all months within a quarter reference the same baseline.
 export async function getPreviousQuarterEndCycleReading(printerId, currentCycleId, targetPeriodStart) {
   const { rows } = await pool.query(
-    `SELECT mr.excess_bw, mr.excess_color, mr.a4_bw, mr.a3_bw, mr.a4_color, mr.a3_color, mr.xls,
+    `SELECT mr.excess_bw, mr.excess_color, mr.a4_bw, mr.a3_bw, mr.a4_color, mr.a3_color, mr.xls, mr.read_at,
             bc.is_baseline AS cycle_is_baseline
      FROM meter_readings mr
      JOIN billing_cycles bc ON mr.billing_cycle_id = bc.id
@@ -182,7 +182,7 @@ export async function getPreviousQuarterEndCycleReading(printerId, currentCycleI
 // Baseline cycles must still provide the raw counter starting point for the next cycle.
 export async function getPreviousCycleReading(printerId, currentCycleId, currentPeriodStart) {
   const { rows } = await pool.query(
-    `SELECT mr.excess_bw, mr.excess_color, mr.a4_bw, mr.a3_bw, mr.a4_color, mr.a3_color, mr.xls,
+    `SELECT mr.excess_bw, mr.excess_color, mr.a4_bw, mr.a3_bw, mr.a4_color, mr.a3_color, mr.xls, mr.read_at,
             bc.is_baseline AS cycle_is_baseline
      FROM meter_readings mr
      JOIN billing_cycles bc ON mr.billing_cycle_id = bc.id
