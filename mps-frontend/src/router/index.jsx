@@ -30,6 +30,7 @@ import ContractGroupDetail from '../pages/contract-groups/ContractGroupDetail'
 import MapPage from '../pages/map/MapPage'
 import SettingsPage from '../pages/settings/SettingsPage'
 import OdooSyncPage from '../pages/settings/OdooSyncPage'
+import NotificationsPage from '../pages/settings/NotificationsPage'
 import ChartsPage from '../pages/charts/ChartsPage'
 import MonitorPage from '../pages/monitor/MonitorPage'
 import TvDashboardPage from '../pages/monitor/TvDashboardPage'
@@ -95,6 +96,7 @@ export default function RouterConfig() {
           <Route path="performance/:id" element={<EngineerPerformancePage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/odoo-sync" element={<OdooSyncPage />} />
+          <Route path="settings/notifications" element={<NotificationsPage />} />
           <Route path="charts" element={<ChartsPage />} />
           <Route path="monitor" element={<MonitorPage />} />
         </Route>
