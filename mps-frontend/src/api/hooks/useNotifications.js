@@ -46,3 +46,32 @@ export function useSendTestEmail() {
     mutationFn: () => client.post('/api/notifications/test').then(r => r.data),
   })
 }
+
+// Mail server details (host, port, login...). The password is write-only: the API never returns it.
+export function useMailSettings() {
+  return useQuery({
+    queryKey: ['notifications', 'mail-settings'],
+    queryFn: () => client.get('/api/notifications/mail-settings').then(r => r.data),
+  })
+}
+
+function invalidateMail(qc) {
+  qc.invalidateQueries({ queryKey: ['notifications', 'mail-settings'] })
+  qc.invalidateQueries({ queryKey: ['notifications', 'status'] })
+}
+
+export function useSaveMailSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body) => client.put('/api/notifications/mail-settings', body).then(r => r.data),
+    onSuccess: () => invalidateMail(qc),
+  })
+}
+
+export function useResetMailSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => client.delete('/api/notifications/mail-settings').then(r => r.data),
+    onSuccess: () => invalidateMail(qc),
+  })
+}

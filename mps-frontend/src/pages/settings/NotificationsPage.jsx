@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Trash2, UserPlus, Send, AlertTriangle, ArrowLeft } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
+import MailServerCard from './MailServerCard'
 import LoadingSpinner from '../../components/LoadingSpinner'
 import ErrorAlert from '../../components/ErrorAlert'
 import EmptyState from '../../components/EmptyState'
@@ -20,6 +21,7 @@ import {
   useUpdateRecipient,
   useRemoveRecipient,
   useSendTestEmail,
+  useMailSettings,
 } from '../../api/hooks/useNotifications'
 
 const ENABLED_KEY = 'cycle_confirm_email_enabled'
@@ -57,6 +59,7 @@ export default function NotificationsPage() {
   const updateRecipient = useUpdateRecipient()
   const removeRecipient = useRemoveRecipient()
   const sendTest = useSendTestEmail()
+  const { data: mailSettings } = useMailSettings()
 
   const [userId, setUserId] = useState(null)
   const [email, setEmail] = useState('')
@@ -151,6 +154,10 @@ export default function NotificationsPage() {
             </div>
           </div>
         </div>
+
+        {mailSettings && (
+          <MailServerCard key={`${mailSettings.source}-${mailSettings.updatedAt}`} settings={mailSettings} />
+        )}
 
         <div className="rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
           <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
