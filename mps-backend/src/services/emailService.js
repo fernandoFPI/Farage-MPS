@@ -1,34 +1,63 @@
 import nodemailer from 'nodemailer';
+import * as mailSettingsRepo from '../repositories/mailSettingsRepository.js';
+import { decryptSecret } from '../utils/secretBox.js';
 
 // Generic SMTP, so any provider works (Microsoft 365, Gmail, a company mail server, SendGrid/Mailgun SMTP...).
-// Configured only through environment variables; credentials are never stored in the database.
-//   SMTP_HOST     required   e.g. smtp.office365.com
-//   SMTP_PORT     optional   default 587 (465 for implicit TLS)
-//   SMTP_SECURE   optional   "true" = implicit TLS (port 465). Default: STARTTLS when the server offers it.
-//   SMTP_USER / SMTP_PASS    optional (some internal relays need no login)
-//   MAIL_FROM     required   e.g. "MPS Billing <billing@company.com>"
-//   APP_URL       optional   public address of the app, used for the link in the email
+// Where the details come from:
+//   1. Saved by an admin in the app (table mail_settings; the password is stored encrypted), else
+//   2. environment variables: SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, MAIL_FROM, APP_URL
 
 let transporter = null;
 let transporterKey = '';
 
-export function isMailConfigured() {
-  return !!(process.env.SMTP_HOST && process.env.MAIL_FROM);
-}
-
-export function getMailFrom() {
-  return process.env.MAIL_FROM || null;
-}
-
-function getTransporter() {
-  const key = [process.env.SMTP_HOST, process.env.SMTP_PORT, process.env.SMTP_SECURE, process.env.SMTP_USER].join('|');
-  if (transporter && key === transporterKey) return transporter;
+// Resolves the effective configuration. `configured` is false when host or from address is missing.
+export async function getMailConfig() {
+  const saved = await mailSettingsRepo.get();
+  if (saved?.host) {
+    const pass = saved.passwordEnc ? decryptSecret(saved.passwordEnc) : '';
+    return {
+      source: 'database',
+      host: saved.host,
+      port: saved.port,
+      secure: saved.security === 'ssl',
+      requireTLS: saved.security === 'starttls',
+      ignoreTLS: saved.security === 'none',
+      user: saved.username || '',
+      pass: pass ?? '',
+      passwordUnreadable: !!saved.passwordEnc && pass === null,
+      from: saved.mailFrom,
+      appUrl: (saved.appUrl || '').trim(),
+      configured: !!saved.mailFrom,
+    };
+  }
   const secure = String(process.env.SMTP_SECURE).toLowerCase() === 'true';
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
+  const host = process.env.SMTP_HOST || '';
+  return {
+    source: host ? 'environment' : 'none',
+    host,
     port: Number(process.env.SMTP_PORT) || (secure ? 465 : 587),
     secure,
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' } : undefined,
+    requireTLS: false,
+    ignoreTLS: false,
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    passwordUnreadable: false,
+    from: process.env.MAIL_FROM || '',
+    appUrl: (process.env.APP_URL || '').trim(),
+    configured: !!(host && process.env.MAIL_FROM),
+  };
+}
+
+function getTransporter(cfg) {
+  const key = JSON.stringify([cfg.host, cfg.port, cfg.secure, cfg.requireTLS, cfg.ignoreTLS, cfg.user, cfg.pass]);
+  if (transporter && key === transporterKey) return transporter;
+  transporter = nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    requireTLS: cfg.requireTLS,
+    ignoreTLS: cfg.ignoreTLS,
+    auth: cfg.user ? { user: cfg.user, pass: cfg.pass } : undefined,
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,
@@ -39,8 +68,12 @@ function getTransporter() {
 
 // Sends one message. Throws when the mail server refuses or cannot be reached.
 export async function sendMail({ to, subject, text, html }) {
-  if (!isMailConfigured()) {
-    throw new Error('Email is not configured on the server (SMTP_HOST / MAIL_FROM are missing)');
+  const cfg = await getMailConfig();
+  if (!cfg.configured) {
+    throw new Error('Email is not configured: enter the mail server details in Settings > Email Notifications');
   }
-  return getTransporter().sendMail({ from: process.env.MAIL_FROM, to, subject, text, html });
+  if (cfg.passwordUnreadable) {
+    throw new Error('The saved mail password can no longer be read (the server secret changed). Enter the password again in Settings > Email Notifications');
+  }
+  return getTransporter(cfg).sendMail({ from: cfg.from, to, subject, text, html });
 }

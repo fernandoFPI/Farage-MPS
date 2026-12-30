@@ -15,5 +15,8 @@ router.post('/recipients',          ...adminOnly, ctrl.addRecipient);
 router.patch('/recipients/:id',     ...adminOnly, ctrl.updateRecipient);
 router.delete('/recipients/:id',    ...adminOnly, ctrl.removeRecipient);
 router.post('/test',                ...adminOnly, ctrl.sendTest);
+router.get('/mail-settings',        ...adminOnly, ctrl.getMailSettings);
+router.put('/mail-settings',        ...adminOnly, ctrl.saveMailSettings);
+router.delete('/mail-settings',     ...adminOnly, ctrl.resetMailSettings);
 
 export default router;

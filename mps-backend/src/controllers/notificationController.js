@@ -37,3 +37,15 @@ export async function removeRecipient(req, res, next) {
 export async function sendTest(req, res, next) {
   try { res.json(await service.sendTestEmail(req.user)); } catch (err) { next(err); }
 }
+
+export async function getMailSettings(req, res, next) {
+  try { res.json(await service.getMailSettings()); } catch (err) { next(err); }
+}
+
+export async function saveMailSettings(req, res, next) {
+  try { res.json(await service.saveMailSettings(req.body, req.user.id)); } catch (err) { next(err); }
+}
+
+export async function resetMailSettings(req, res, next) {
+  try { res.json(await service.resetMailSettings()); } catch (err) { next(err); }
+}

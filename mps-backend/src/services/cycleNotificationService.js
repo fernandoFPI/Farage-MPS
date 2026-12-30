@@ -2,7 +2,9 @@ import * as cycleRepo from '../repositories/billingCycleRepository.js';
 import * as eventRepo from '../repositories/cycleEventRepository.js';
 import * as recipientRepo from '../repositories/notificationRecipientRepository.js';
 import * as settingsRepo from '../repositories/systemSettingsRepository.js';
-import { isMailConfigured, sendMail, getMailFrom } from './emailService.js';
+import * as mailSettingsRepo from '../repositories/mailSettingsRepository.js';
+import { getMailConfig, sendMail } from './emailService.js';
+import { encryptSecret } from '../utils/secretBox.js';
 
 export const ENABLED_SETTING = 'cycle_confirm_email_enabled';
 
@@ -24,20 +26,20 @@ function fmtDay(d) {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
 
-function cycleLink(cycleId) {
-  const base = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+function cycleLink(appUrl, cycleId) {
+  const base = (appUrl || '').trim().replace(/\/+$/, '');
   return base ? `${base}/billing-cycles/${cycleId}` : null;
 }
 
 // ── Message ─────────────────────────────────────────────────────────────────
 
-function buildCycleMessage(cycle, confirmedByName) {
+function buildCycleMessage(cycle, confirmedByName, appUrl) {
   const customer = cycle.contract?.customer?.name?.trim() ?? 'Unknown customer';
   const contractNo = cycle.contract?.officialContractNumber || cycle.contract?.contractNumber || '';
   // cycleName's month comes padded from TO_CHAR ("August    2026"), so collapse the spaces
   const period = (cycle.cycleName?.split('—')[1] ?? '').replace(/\s+/g, ' ').trim();
   const range = [fmtDay(cycle.periodStart), fmtDay(cycle.periodEnd)].filter(Boolean).join(' to ');
-  const link = cycleLink(cycle.id);
+  const link = cycleLink(appUrl, cycle.id);
 
   const rows = [
     ['Customer', customer],
@@ -78,17 +80,18 @@ export async function notifyCycleConfirmed(cycleId, confirmedByUserId) {
     const recipients = await recipientRepo.findActiveAddresses();
     if (recipients.length === 0) return { skipped: 'no_recipients' };
 
-    if (!isMailConfigured()) {
+    const cfg = await getMailConfig();
+    if (!cfg.configured || cfg.passwordUnreadable) {
       await eventRepo.add(cycleId, 'notification_failed', confirmedByUserId, {
         recipients: recipients.length,
-        error: 'Email is not configured on the server',
+        error: cfg.passwordUnreadable ? 'The saved mail password must be entered again' : 'Email is not configured',
       });
       return { skipped: 'not_configured' };
     }
 
     const cycle = await cycleRepo.findById(cycleId);
     if (!cycle) return { skipped: 'cycle_not_found' };
-    const message = buildCycleMessage(cycle, cycle.confirmedByName);
+    const message = buildCycleMessage(cycle, cycle.confirmedByName, cfg.appUrl);
 
     // One message per recipient so addresses are not exposed to each other
     const results = await Promise.allSettled(recipients.map(r => sendMail({ to: r.email, ...message })));
@@ -115,7 +118,15 @@ export async function notifyCycleConfirmed(cycleId, confirmedByUserId) {
 
 export async function getStatus() {
   const enabled = (await settingsRepo.get(ENABLED_SETTING))?.value !== 'false';
-  return { enabled, configured: isMailConfigured(), from: getMailFrom(), linkConfigured: !!(process.env.APP_URL || '').trim() };
+  const cfg = await getMailConfig();
+  return {
+    enabled,
+    configured: cfg.configured && !cfg.passwordUnreadable,
+    from: cfg.from || null,
+    linkConfigured: !!cfg.appUrl,
+    source: cfg.source,
+    passwordUnreadable: cfg.passwordUnreadable,
+  };
 }
 
 export const listRecipients = () => recipientRepo.findAll();
@@ -145,7 +156,9 @@ export async function removeRecipient(id) {
 
 // Sends a sample to the admin's own address only, so the endpoint cannot be used to mail anyone else
 export async function sendTestEmail(admin) {
-  if (!isMailConfigured()) throw httpError(400, 'Email is not configured on the server yet (SMTP_HOST / MAIL_FROM)');
+  const cfg = await getMailConfig();
+  if (!cfg.configured) throw httpError(400, 'Email is not configured yet. Enter the mail server details first.');
+  if (cfg.passwordUnreadable) throw httpError(400, 'The saved mail password must be entered again.');
   if (!admin?.email) throw httpError(400, 'Your account has no email address');
   const message = buildCycleMessage(
     {
@@ -155,6 +168,7 @@ export async function sendTestEmail(admin) {
       periodStart: new Date(), periodEnd: new Date(),
     },
     admin.fullName,
+    cfg.appUrl,
   );
   try {
     await sendMail({ to: admin.email, ...message, subject: `[TEST] ${message.subject}` });
@@ -162,4 +176,63 @@ export async function sendTestEmail(admin) {
     throw httpError(502, `The mail server rejected the message: ${String(err.message).slice(0, 200)}`);
   }
   return { sentTo: admin.email };
+}
+
+// ── Mail server settings (admin) ────────────────────────────────────────────
+
+const HOST_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+const FROM_RE = /[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/;
+const SECURITY = ['starttls', 'ssl', 'none'];
+
+// What the settings form shows. The password is never included, only whether one is saved.
+export async function getMailSettings() {
+  const cfg = await getMailConfig();
+  const saved = cfg.source === 'database' ? await mailSettingsRepo.get() : null;
+  return {
+    source: cfg.source,
+    host: cfg.host,
+    port: cfg.port,
+    security: cfg.secure ? 'ssl' : (cfg.ignoreTLS ? 'none' : 'starttls'),
+    username: cfg.user,
+    hasPassword: cfg.source === 'database' ? !!saved?.passwordEnc : !!cfg.pass,
+    passwordUnreadable: cfg.passwordUnreadable,
+    from: cfg.from,
+    appUrl: cfg.appUrl,
+    updatedAt: saved?.updatedAt ?? null,
+    updatedByName: saved?.updatedByName ?? null,
+  };
+}
+
+export async function saveMailSettings(body, adminId) {
+  const b = body ?? {};
+  const host = String(b.host ?? '').trim();
+  const port = Number(b.port);
+  const security = String(b.security ?? 'starttls');
+  const username = String(b.username ?? '').trim();
+  const mailFrom = String(b.from ?? '').trim();
+  const appUrl = String(b.appUrl ?? '').trim();
+
+  if (!host || host.length > 255 || !HOST_RE.test(host)) throw httpError(400, 'Enter the mail server address, for example smtp.office365.com');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw httpError(400, 'Port must be a number between 1 and 65535');
+  if (!SECURITY.includes(security)) throw httpError(400, 'Choose a security type');
+  if (username.length > 255) throw httpError(400, 'Username is too long');
+  if (!mailFrom || mailFrom.length > 255 || /[\r\n]/.test(mailFrom) || !FROM_RE.test(mailFrom)) {
+    throw httpError(400, 'Enter a valid "From" address, for example billing@company.com');
+  }
+  if (appUrl && (appUrl.length > 255 || !/^https?:\/\/[^\s]+$/i.test(appUrl))) {
+    throw httpError(400, 'The app address must start with https:// (or http://)');
+  }
+
+  let passwordEnc; // undefined = keep the saved password
+  if (b.clearPassword === true) passwordEnc = null;
+  else if (typeof b.password === 'string' && b.password !== '') passwordEnc = encryptSecret(b.password);
+
+  await mailSettingsRepo.save({ host, port, security, username, passwordEnc, mailFrom, appUrl }, adminId);
+  return getMailSettings();
+}
+
+// Forget the saved details; the server falls back to its environment variables
+export async function resetMailSettings() {
+  await mailSettingsRepo.remove();
+  return getMailSettings();
 }
