@@ -18,6 +18,7 @@ import { applyInvoiceRules, getPrevQuarterEndDate, usesQuarterEndBaseline } from
 import { assertCycleNotLocked } from '../utils/cycleLockGuard.js';
 import * as eventRepo from '../repositories/cycleEventRepository.js';
 import { stockRequiredFor } from './stockReviewService.js';
+import { notifyCycleConfirmed } from './cycleNotificationService.js';
 
 const BAGHDAD_OFFSET_MS = 3 * 60 * 60 * 1000;
 
@@ -829,6 +830,9 @@ export async function confirmCycle(id, userId = null) {
   }
   const confirmed = await cycleRepo.update(id, { status: 'confirmed', confirmedAt: new Date(), confirmedByUserId: userId });
   await eventRepo.add(id, 'cycle_confirmed', userId, {});
+  // "Ready to issue" email to the configured recipients. Fire and forget: it never throws and a
+  // mail problem must not delay or undo the confirmation (the outcome is logged on the cycle).
+  void notifyCycleConfirmed(id, userId);
   return confirmed;
 }
 
