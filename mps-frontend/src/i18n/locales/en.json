@@ -913,6 +913,17 @@
     "invalidEmail": "Enter a valid email address",
     "removeTitle": "Remove recipient",
     "removeDesc": "{{who}} will no longer be emailed when a cycle is confirmed.",
+    "testResult": {
+      "title": "What the mail server answered",
+      "sentTo": "Sent to",
+      "envelopeFrom": "Sent as",
+      "server": "Mail server",
+      "accepted": "Accepted for",
+      "rejected": "Refused for",
+      "serverReply": "Server reply",
+      "messageId": "Message ID",
+      "hint": "“Accepted” means the mail server took the message, not that it reached the inbox. If it does not arrive, check the Junk folder and your email provider's message trace (search by the Message ID or the address above)."
+    },
     "mail": {
       "title": "Mail server",
       "sourceDatabase": "Saved by {{who}} on {{when}}.",

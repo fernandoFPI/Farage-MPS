@@ -66,6 +66,7 @@ export default function NotificationsPage() {
   const [name, setName] = useState('')
   const [emailError, setEmailError] = useState('')
   const [toRemove, setToRemove] = useState(null)
+  const [testResult, setTestResult] = useState(null)
 
   const enabledSetting = settings?.find(s => s.key === ENABLED_KEY)
   const enabled = enabledSetting ? enabledSetting.value !== 'false' : true
@@ -104,8 +105,12 @@ export default function NotificationsPage() {
   }
 
   function sendTestEmail() {
+    setTestResult(null)
     sendTest.mutate(undefined, {
-      onSuccess: (r) => showToast({ title: t('notifications.testSent', { email: r.sentTo }), variant: 'success' }),
+      onSuccess: (r) => {
+        setTestResult(r)
+        showToast({ title: t('notifications.testSent', { email: r.sentTo }), variant: 'success' })
+      },
       onError,
     })
   }
@@ -153,6 +158,29 @@ export default function NotificationsPage() {
               </button>
             </div>
           </div>
+
+          {testResult && (
+            <div className="border-t border-gray-100 px-5 py-4 text-sm dark:border-gray-800">
+              <p className="font-medium text-gray-800 dark:text-gray-200">{t('notifications.testResult.title')}</p>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                {[
+                  ['sentTo', testResult.sentTo],
+                  ['envelopeFrom', testResult.envelopeFrom],
+                  ['server', testResult.host ? `${testResult.host}:${testResult.port}` : ''],
+                  ['accepted', (testResult.accepted ?? []).join(', ')],
+                  ['rejected', (testResult.rejected ?? []).join(', ')],
+                  ['serverReply', testResult.serverReply],
+                  ['messageId', testResult.messageId],
+                ].filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-gray-500 dark:text-gray-400">{t(`notifications.testResult.${k}`)}</dt>
+                    <dd className="break-all font-mono text-gray-800 dark:text-gray-200">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t('notifications.testResult.hint')}</p>
+            </div>
+          )}
         </div>
 
         {mailSettings && (

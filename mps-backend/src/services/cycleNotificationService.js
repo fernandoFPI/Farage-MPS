@@ -170,12 +170,24 @@ export async function sendTestEmail(admin) {
     admin.fullName,
     cfg.appUrl,
   );
+  let info;
   try {
-    await sendMail({ to: admin.email, ...message, subject: `[TEST] ${message.subject}` });
+    info = await sendMail({ to: admin.email, ...message, subject: `[TEST] ${message.subject}` });
   } catch (err) {
     throw httpError(502, `The mail server rejected the message: ${String(err.message).slice(0, 200)}`);
   }
-  return { sentTo: admin.email };
+  // What the mail server actually answered, to help trace a message that never arrives.
+  // "Accepted" only means the server took the message, not that it reached the inbox.
+  return {
+    sentTo: admin.email,
+    host: cfg.host,
+    port: cfg.port,
+    envelopeFrom: info?.envelope?.from ?? null,
+    accepted: info?.accepted ?? [],
+    rejected: info?.rejected ?? [],
+    messageId: info?.messageId ?? null,
+    serverReply: String(info?.response ?? '').slice(0, 300),
+  };
 }
 
 // ── Mail server settings (admin) ────────────────────────────────────────────
