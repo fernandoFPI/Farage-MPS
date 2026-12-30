@@ -895,6 +895,8 @@
     "noLinkWarning": "The app address is empty in the Mail server section, so emails will not contain a link to the cycle.",
     "notConfiguredTitle": "Email is not set up on the server yet",
     "notConfiguredBody": "Nothing can be sent until the mail server details are filled in and saved in the Mail server section below.",
+    "testTo": "Send the test to",
+    "testToPlaceholder": "Send test to this email",
     "sendTest": "Send test email",
     "testSent": "Test email sent to {{email}}",
     "recipients": "Recipients",

@@ -43,7 +43,7 @@ export function useRemoveRecipient() {
 
 export function useSendTestEmail() {
   return useMutation({
-    mutationFn: () => client.post('/api/notifications/test').then(r => r.data),
+    mutationFn: (to) => client.post('/api/notifications/test', { to }).then(r => r.data),
   })
 }
 

@@ -12,6 +12,7 @@ import SearchableSelect from '../../components/SearchableSelect'
 import { inputCls } from '../../components/FormField'
 import { useToast } from '../../components/Toast'
 import { useDocTitle } from '../../hooks/useDocTitle'
+import { useAuth } from '../../context/AuthContext'
 import { useUsers } from '../../api/hooks/useUsers'
 import { useSettingsRaw, useUpdateSetting } from '../../api/hooks/useSettings'
 import {
@@ -67,6 +68,8 @@ export default function NotificationsPage() {
   const [emailError, setEmailError] = useState('')
   const [toRemove, setToRemove] = useState(null)
   const [testResult, setTestResult] = useState(null)
+  const { user } = useAuth()
+  const [testTo, setTestTo] = useState(user?.email ?? '')
 
   const enabledSetting = settings?.find(s => s.key === ENABLED_KEY)
   const enabled = enabledSetting ? enabledSetting.value !== 'false' : true
@@ -106,7 +109,7 @@ export default function NotificationsPage() {
 
   function sendTestEmail() {
     setTestResult(null)
-    sendTest.mutate(undefined, {
+    sendTest.mutate(testTo.trim(), {
       onSuccess: (r) => {
         setTestResult(r)
         showToast({ title: t('notifications.testSent', { email: r.sentTo }), variant: 'success' })
@@ -149,9 +152,17 @@ export default function NotificationsPage() {
             </div>
             <div className="flex flex-shrink-0 flex-col items-end gap-3 pt-0.5">
               <Toggle enabled={enabled} onChange={toggleEnabled} disabled={updateSetting.isPending} label={t('notifications.enableTitle')} />
+              <input
+                type="email"
+                value={testTo}
+                onChange={e => setTestTo(e.target.value)}
+                placeholder={t('notifications.testToPlaceholder')}
+                aria-label={t('notifications.testTo')}
+                className={`${inputCls} w-60 !py-1.5 text-xs`}
+              />
               <button
                 onClick={sendTestEmail}
-                disabled={!status?.configured || sendTest.isPending}
+                disabled={!status?.configured || sendTest.isPending || !EMAIL_RE.test(testTo.trim())}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
               >
                 <Send className="h-3.5 w-3.5" />{sendTest.isPending ? t('common.loading') : t('notifications.sendTest')}

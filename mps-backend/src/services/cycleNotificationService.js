@@ -154,12 +154,15 @@ export async function removeRecipient(id) {
   if (!(await recipientRepo.remove(id))) throw httpError(404, 'Recipient not found');
 }
 
-// Sends a sample to the admin's own address only, so the endpoint cannot be used to mail anyone else
-export async function sendTestEmail(admin) {
+// Sends a sample message (tagged [TEST]) to the address the admin typed, or to the admin's own account email.
+// Admin-only; the fixed sample text is the only thing that can be sent.
+export async function sendTestEmail(admin, to) {
   const cfg = await getMailConfig();
   if (!cfg.configured) throw httpError(400, 'Email is not configured yet. Enter the mail server details first.');
   if (cfg.passwordUnreadable) throw httpError(400, 'The saved mail password must be entered again.');
-  if (!admin?.email) throw httpError(400, 'Your account has no email address');
+  const target = String(to ?? '').trim() || admin?.email;
+  if (!target) throw httpError(400, 'Enter the email address to send the test to');
+  if (!EMAIL_RE.test(target)) throw httpError(400, 'Enter a valid email address to send the test to');
   const message = buildCycleMessage(
     {
       id: '00000000-0000-0000-0000-000000000000',
@@ -172,14 +175,14 @@ export async function sendTestEmail(admin) {
   );
   let info;
   try {
-    info = await sendMail({ to: admin.email, ...message, subject: `[TEST] ${message.subject}` });
+    info = await sendMail({ to: target, ...message, subject: `[TEST] ${message.subject}` });
   } catch (err) {
     throw httpError(502, `The mail server rejected the message: ${String(err.message).slice(0, 200)}`);
   }
   // What the mail server actually answered, to help trace a message that never arrives.
   // "Accepted" only means the server took the message, not that it reached the inbox.
   return {
-    sentTo: admin.email,
+    sentTo: target,
     host: cfg.host,
     port: cfg.port,
     envelopeFrom: info?.envelope?.from ?? null,
